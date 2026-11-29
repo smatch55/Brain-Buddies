@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#9b6bdc"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><title>Brain Buddies – Board Night</title>
+<style>
+html{color-scheme:light}
+:root{--bg:#f3efe6;--ink:#262626;--card:#fff;--mut:#7d7d7d;--blue:#5aa0f0;--red:#ef6a6a;--brain:#9b6bdc;--star:#f2b705;--evt:#3fb37f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:980px;margin:0 auto;padding:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:1.5rem;margin:4px 0}h2{margin:.2em 0 .5em}
+button{font:inherit;color:var(--ink);cursor:pointer;border:none;border-radius:12px;padding:12px 16px;background:var(--card);box-shadow:0 2px 6px #0002;touch-action:manipulation}
+button:active{transform:scale(.97)}button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--ink);color:#fff!important}
+.card{background:var(--card);border-radius:16px;padding:14px;box-shadow:0 2px 8px #0001;margin:10px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pl{border-left:6px solid;padding-left:10px;margin:0}
+.big{font-size:2rem;font-weight:800}
+.mut{color:var(--mut);font-size:.9rem}
+input{font:inherit;color:var(--ink);background:#fff;padding:10px;border-radius:10px;border:1px solid #ccc;width:100%}
+.chip{min-width:56px;font-weight:700}.chip.on{background:var(--ink);color:#fff}
+.seat{display:flex;gap:8px;align-items:center;margin:8px 0}.seat .dot{width:22px;height:22px;border-radius:50%;flex:none}
+.board{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);gap:4px;aspect-ratio:1;max-width:560px;margin:0 auto}
+.cell{border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:clamp(.7rem,2.6vw,1.1rem);position:relative;color:#fff;font-weight:700}
+.tok{position:absolute;width:30%;aspect-ratio:1;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.center{grid-column:2/7;grid-row:2/7;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:8px}
+.dice{font-size:3rem;line-height:1}
+.bubble{background:#faf7f0;border-radius:12px;padding:8px 12px;font-size:.95rem}
+.legend span{display:inline-block;padding:2px 8px;border-radius:6px;color:#fff;margin:2px;font-size:.8rem}
+.mg{max-width:460px;margin:0 auto;text-align:center}
+.q{font-size:2.6rem;font-weight:800;min-height:1.3em}
+.ans{font-size:2rem;min-height:1.3em;border-bottom:3px solid #ddd;margin:6px auto 12px;width:6ch}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:0 auto}.pad button{font-size:1.5rem;padding:14px 0}
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:320px;margin:0 auto}.colors button{color:#fff!important;font-weight:800;padding:18px}
+.dots{width:260px;height:200px;margin:0 auto;position:relative;background:#faf7f0;border-radius:12px}
+.dots i{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:.8rem}
+.cal div{padding:6px 0;border-radius:6px;background:#f6f3ec;min-height:42px}
+.flash-ok{animation:ok .3s}.flash-bad{animation:bad .3s}
+@keyframes ok{50%{background:#d7f5dc}}@keyframes bad{50%{background:#fbd5d5}}
+.hidden{display:none}
+table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;border-bottom:1px solid #eee;text-align:left;font-size:.9rem}
+</style></head><body><div class="wrap">
+<header><h1>🧠🎲 Brain Buddies</h1><div class="row"><span class="mut" id="sync">connecting…</span><button id="meBtn" class="hidden"></button></div></header>
+<div id="app"><div class="card mut">Loading…</div></div>
+</div>
+<script>
+// Standalone build: outside Claude there is no shared db, so it runs pass-and-play on one device and saves progress in this browser.
+const $=s=>document.querySelector(s), app=()=>$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const today=()=>new Date().toLocaleDateString('en-CA');
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const PC=['#2f6fd6','#e0487a','#2e9e4f','#e08a1e'];
+const STAR_COST=10;
+
+const RING=[];for(let c=0;c<7;c++)RING.push([0,c]);for(let r=1;r<7;r++)RING.push([r,6]);for(let c=5;c>=0;c--)RING.push([6,c]);for(let r=5;r>=1;r--)RING.push([r,0]);
+const SPACES='SbBbrBbEbBrbBbEbrBbBbErB'.split('');
+const SP={S:{c:'#555',t:'GO'},b:{c:'var(--blue)',t:'+3'},r:{c:'var(--red)',t:'−3'},B:{c:'var(--brain)',t:'🧠'},E:{c:'var(--evt)',t:'?'}};
+const pickStar=not=>{let s;do{s=rnd(1,23)}while(s===not);return s};
+
+let state=null,db=null,docRef=null,shared=false,toast='',mg=false;
+let me=ls.get('bb_me2',null);
+const blank=()=>({v:2,profiles:{},wins:{},game:null,lobby:{names:['',''],rounds:10}});
+const prof=n=>(state.profiles[n]=state.profiles[n]||{daily:{}});
+
+async function initSync(){
+  if(!window.claude?.use)return goLocal();
+  const t=setTimeout(()=>{if(!state)goLocal()},10000);
+  try{db=await claude.use('db');if(!db)throw 0;
+    docRef=db.doc('games/v2');
+    docRef.onSnapshot(snap=>{clearTimeout(t);shared=true;$('#sync').textContent='🔗 synced across devices';
+      const d=snap&&snap.exists?snap.data():null;
+      if(d&&d.v===2){state=structuredClone(d);render()}else{state=blank();push()}},
+      ()=>{clearTimeout(t);goLocal()});
+  }catch(e){clearTimeout(t);goLocal()}
+}
+function goLocal(){if(shared)return;state=ls.get('bb_state2',null)||blank();me='all';$('#sync').textContent='📱 pass-and-play on this device';render()}
+let writeQ=Promise.resolve();
+function push(){render();ls.set('bb_state2',state);
+  if(shared){const snap=JSON.parse(JSON.stringify(state));writeQ=writeQ.then(()=>docRef.set(snap)).catch(e=>{$('#sync').textContent='⚠ sync failed, playing on this device';shared=false;me=me??'all';render()})}}
+const G=()=>state.game;
+const logIt=t=>{G().log.unshift(t);G().log=G().log.slice(0,30)};
+const setMe=v=>{me=v;ls.set('bb_me2',v);render()};
+const canAct=()=>me==='all'||me===G().turn;
+
+function render(){if(!state||mg)return;
+  const b=$('#meBtn');b.classList.toggle('hidden',!G()||!shared);
+  b.textContent=me==='all'?'📱 All players here':me!=null&&G()?.names[me]?'You: '+G().names[me]:'Pick your seat';b.onclick=()=>setMe(null);
+  if(!G())return renderLobby();
+  if(me==null||(me!=='all'&&!G().names[me]))return renderSeat();
+  renderGame();toast='';}
+
+function renderLobby(){const L=state.lobby,n=L.names.length;
+  app().innerHTML=`<div class="card"><h2>New game</h2>
+  <div class="mut">How many players?</div>
+  <div class="row" style="margin:8px 0 14px">${[1,2,3,4].map(k=>`<button class="chip ${k===n?'on':''}" onclick="setCount(${k})">${k}</button>`).join('')}</div>
+  ${L.names.map((v,i)=>`<div class="seat"><span class="dot" style="background:${PC[i]}"></span><input data-i="${i}" maxlength="16" placeholder="Player ${i+1}" value="${esc(v)}"></div>`).join('')}
+  <div class="row" style="margin-top:10px"><span class="mut">Rounds</span>${[5,10,15,20].map(r=>`<button class="chip ${r===L.rounds?'on':''}" onclick="setRounds(${r})">${r}</button>`).join('')}</div>
+  <p class="mut">${n===1?'Solo: collect as many ⭐ as you can before the rounds run out, and beat your best.':'Most ⭐ at the end wins. Ties go to most coins.'}${shared?'':' Pass the device around: everyone plays on this screen.'}</p>
+  <button class="pri" style="width:100%;font-size:1.2rem" onclick="startGame()">Start game</button></div>
+  ${recordsHTML()}${trainingCard(Object.keys(state.profiles))}`;
+  app().querySelectorAll('input[data-i]').forEach(el=>el.oninput=()=>{L.names[+el.dataset.i]=el.value});
+}
+function setCount(k){const L=state.lobby;while(L.names.length<k)L.names.push('');L.names.length=k;push()}
+function setRounds(r){state.lobby.rounds=r;push()}
+function startGame(){const L=state.lobby;
+  const names=L.names.map((v,i)=>v.trim()||'Player '+(i+1));
+  if(new Set(names).size!==names.length){toast='Give each player a different name.';return renderLobbyToast()}
+  names.forEach(prof);
+  state.game={names,pos:names.map(()=>0),coins:names.map(()=>10),stars:names.map(()=>0),turn:0,round:1,maxRounds:L.rounds,
+    star:pickStar(-1),phase:'roll',last:null,msg:`${names[0]}, roll the die!`,log:['Game started!'],over:false};
+  if(names.length===1)setMe(0);else if(!shared)me='all';
+  push()}
+function renderLobbyToast(){renderLobby();app().insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff7d6">${esc(toast)}</div>`);toast=''}
+
+function renderSeat(){const g=G();
+  app().innerHTML=`<div class="card" style="text-align:center"><h2>Who's on this device?</h2>
+  <div class="row" style="justify-content:center">${g.names.map((n,i)=>`<button class="pri" style="background:${PC[i]}" onclick="setMe(${i})">${esc(n)}</button>`).join('')}</div>
+  <p><button onclick="setMe('all')">📱 Everyone is playing on this one device</button></p>
+  <p class="mut">Playing on separate phones or PCs? Each person opens this page and taps their own name. Turns sync automatically.</p></div>`}
+
+function renderGame(){const g=G();
+  const cells=[];
+  RING.forEach(([r,c],i)=>{const k=SPACES[i],isStar=i===g.star;
+    cells.push(`<div class="cell" style="grid-row:${r+1};grid-column:${c+1};background:${isStar?'var(--star)':SP[k].c}">${isStar?'⭐':SP[k].t}${g.pos.map((q,j)=>q===i?`<span class="tok" style="background:${PC[j]};${j%2?'right':'left'}:5%;${j<2?'bottom':'top'}:5%"></span>`:'').join('')}</div>`)});
+  cells.push(`<div class="center">${centerHTML()}</div>`);
+  app().innerHTML=`${toast?`<div class="card" style="background:#fff7d6">${esc(toast)}</div>`:''}
+  <div class="players">${g.names.map((n,i)=>`<div class="card pl" style="border-color:${PC[i]}"><b>${esc(n)}</b>${g.turn===i&&!g.over?' 🎲':''}<div class="row"><span class="big">⭐${g.stars[i]}</span><span>🪙 ${g.coins[i]}</span></div><div class="mut">Brain age today: ${ageToday(n)??'—'}</div></div>`).join('')}</div>
+  <div class="card"><div class="board">${cells.join('')}</div>
+  <div class="legend" style="text-align:center;margin-top:8px"><span style="background:var(--blue)">+3 coins</span><span style="background:var(--red)">−3 coins</span><span style="background:var(--brain)">🧠 brain test</span><span style="background:var(--evt)">? event</span><span style="background:var(--star)">⭐ buy for ${STAR_COST}</span><span style="background:#555">pass GO +5</span></div></div>
+  ${trainingCard(g.names)}
+  <div class="card"><b>Log</b><div class="mut">${g.log.slice(0,8).map(esc).join('<br>')}</div></div>
+  <div class="card row"><button onclick="quitGame()">🏠 End game & back to lobby</button></div>`}
+function centerHTML(){const g=G(),p=g.turn,n=esc(g.names[p]);
+  const dice=`<div class="dice">${g.last?'⚀⚁⚂⚃⚄⚅'[g.last-1]:'🎲'}</div>`,msg=`<div class="bubble">${esc(g.msg)}</div>`,info=`<div class="mut">Round ${Math.min(g.round,g.maxRounds)} / ${g.maxRounds}</div>`;
+  if(g.over){const w=winner();const solo=g.names.length===1;const best=state.wins['solo:'+g.names[0]]||0;
+    return `<div class="big">🏁</div><b>${solo?`You got ${g.stars[0]} ⭐ (best: ${best})`:w<0?'Tie game!':esc(g.names[w])+' wins!'}</b><button class="pri" onclick="rematch()">Rematch</button><button onclick="quitGame()">Lobby</button>`}
+  if(!canAct())return `${dice}${msg}${info}<div class="mut">Waiting for ${n}…</div>`;
+  if(g.phase==='roll')return `${dice}${msg}${info}<button class="pri" onclick="roll()">${n}: Roll 🎲</button>`;
+  if(g.phase==='brain')return `${dice}${msg}<button class="pri" onclick="boardTest()">Start brain test</button>`;
+  if(g.phase==='star')return `${dice}${msg}<div class="row" style="justify-content:center"><button class="pri" onclick="buyStar(true)">Buy ⭐ (${STAR_COST})</button><button onclick="buyStar(false)">Skip</button></div>`;
+  return dice+msg}
+
+function roll(){const g=G(),p=g.turn;if(!canAct()||g.phase!=='roll'||g.over)return;
+  const d=rnd(1,6);g.last=d;let pos=g.pos[p];
+  for(let i=0;i<d;i++){pos=(pos+1)%24;if(pos===0){g.coins[p]+=5;logIt(`${g.names[p]} passed GO: +5 🪙`)}}
+  g.pos[p]=pos;const n=g.names[p],k=SPACES[pos];
+  if(pos===g.star){g.phase='star';g.msg=`${n} rolled ${d} and reached the star! Buy it for ${STAR_COST} 🪙?`;return push()}
+  if(k==='B'){g.phase='brain';g.msg=`${n} rolled ${d}: brain space! Do well on a quick test for coins.`;return push()}
+  if(k==='b'){g.coins[p]+=3;g.msg=`${n} rolled ${d}: +3 🪙`}
+  else if(k==='r'){g.coins[p]=Math.max(0,g.coins[p]-3);g.msg=`${n} rolled ${d}: −3 🪙`}
+  else if(k==='E')g.msg=`${n} rolled ${d}: `+event(p);
+  else g.msg=`${n} rolled ${d}.`;
+  logIt(g.msg);endTurn()}
+function event(p){const g=G(),n=g.names[p],others=g.names.map((_,i)=>i).filter(i=>i!==p),o=others[rnd(0,others.length-1)],on=g.names[o];
+  const solo=[()=>{g.coins[p]+=6;return 'Found a wallet: +6 🪙.'},()=>{g.star=pickStar(g.star);return 'The star flew to a new space!'},
+    ()=>{const m=rnd(1,4);g.pos[p]=(g.pos[p]+m)%24;return `Tailwind! Moved ${m} more spaces.`},()=>{g.coins[p]=Math.max(0,g.coins[p]-4);return 'Pothole! Lost 4 🪙.'}];
+  const multi=[()=>{const t=Math.min(4,g.coins[o]);g.coins[o]-=t;g.coins[p]+=t;return `${n} swiped ${t} 🪙 from ${on}!`},
+    ()=>{[g.pos[p],g.pos[o]]=[g.pos[o],g.pos[p]];return `Swap! ${n} and ${on} trade places.`},
+    ()=>{g.coins=g.coins.map(c=>c+3);return 'Party bonus: everyone gets +3 🪙.'},
+    ()=>{const s=Math.floor(g.coins.reduce((a,b)=>a+b)/g.coins.length);g.coins=g.coins.map(()=>s);return `Coin split: everyone now has ${s} 🪙.`}];
+  const pool=others.length?solo.concat(multi):solo;return pool[rnd(0,pool.length-1)]()}
+function buyStar(yes){const g=G(),p=g.turn,n=g.names[p];
+  if(yes&&g.coins[p]>=STAR_COST){g.coins[p]-=STAR_COST;g.stars[p]++;g.star=pickStar(g.star);g.msg=`${n} bought a ⭐! It moves somewhere new.`}
+  else g.msg=yes?`${n} needs ${STAR_COST} 🪙 for the star.`:`${n} passed on the star.`;
+  logIt(g.msg);endTurn()}
+function endTurn(){const g=G();g.phase='roll';
+  if(g.turn===g.names.length-1){g.round++;if(g.round>g.maxRounds){g.over=true;return finish()}}
+  g.turn=(g.turn+1)%g.names.length;g.msg=(g.msg?g.msg+' ':'')+`Next: ${g.names[g.turn]}.`;
+  if(me!=='all'&&me!=null&&g.names.length>1&&me===g.turn)toast='Your turn!';push()}
+function winner(){const g=G(),sc=g.names.map((_,i)=>g.stars[i]*1000+g.coins[i]),m=Math.max(...sc);return sc.filter(x=>x===m).length>1?-1:sc.indexOf(m)}
+function finish(){const g=G();
+  if(g.names.length===1){const k='solo:'+g.names[0];state.wins[k]=Math.max(state.wins[k]||0,g.stars[0]);logIt(`Finished with ${g.stars[0]} ⭐.`)}
+  else{const w=winner();if(w>=0){state.wins[g.names[w]]=(state.wins[g.names[w]]||0)+1;logIt(`${g.names[w]} wins!`)}else logIt('Tie game!')}
+  push()}
+function rematch(){state.lobby={names:[...G().names],rounds:G().maxRounds};startGame()}
+function quitGame(){if(G()){state.lobby={names:[...G().names],rounds:G().maxRounds}}state.game=null;push()}
+function recordsHTML(){const e=Object.entries(state.wins);if(!e.length)return '';
+  return `<div class="card"><b>Records</b><div class="mut">${e.map(([k,v])=>k.startsWith('solo:')?`${esc(k.slice(5))} solo best: ${v} ⭐`:`${esc(k)}: ${v} win${v===1?'':'s'}`).join(' · ')}</div></div>`}
+
+const TESTS={calc:{name:'Calculations ×20',run:runCalc},color:{name:'Color Clash',run:runColor},memory:{name:'Number Memory',run:runMemory},
+  count:{name:'Dot Count',run:runCount},head:{name:'Head Count',run:runHead},clock:{name:'Clock Gap',run:runClock}};
+const UNLOCKS=[['calc',1],['color',1],['memory',1],['count',2],['head',3],['clock',5]];
+const daysPlayed=n=>Object.keys(prof(n).daily).length;
+const unlocked=n=>UNLOCKS.filter(([,d])=>daysPlayed(n)+1>=d).map(([k])=>k);
+const ageToday=n=>state.profiles[n]?.daily[today()]?.age;
+const mayTrain=n=>me==='all'||!G()||G().names[me]===n;
+function trainingCard(names){if(!names.length)return '';
+  return `<div class="card"><div class="row" style="justify-content:space-between"><b>Daily Check-up</b><span class="mut">3 short tests once a day → your brain age (+5 🪙 in a game)</span></div>
+  <div class="row" style="margin-top:8px">${names.map(n=>`<button ${mayTrain(n)&&!ageToday(n)?'':'disabled'} onclick='startDaily(${JSON.stringify(n).replace(/'/g,"&#39;")})'>${esc(n)}${ageToday(n)?' ✔ '+ageToday(n):''}</button>`).join('')}</div></div>
+  <div class="card"><b>Brain calendar</b>${calendarHTML(names)}</div>
+  <div class="card"><b>30-day progress</b>${progressHTML(names)}</div>`}
+function startDaily(n){if(!mayTrain(n)||ageToday(n))return;
+  const before=unlocked(n),pool=before.filter(k=>k!=='calc').sort(()=>Math.random()-.5),keys=['calc',...pool.slice(0,2)];
+  playTests(keys,ages=>{const age=Math.round(ages.reduce((a,b)=>a+b)/ages.length),tests={};keys.forEach((k,i)=>tests[k]=ages[i]);
+    prof(n).daily[today()]={age,tests};
+    const fresh=unlocked(n).filter(k=>!before.includes(k));
+    if(G()){const i=G().names.indexOf(n);if(i>=0)G().coins[i]+=5;logIt(`${n} did the Daily Check-up: brain age ${age} (+5 🪙)`)}
+    toast=`${n}: brain age ${age}. ${age<=25?'Incredible!':age<=40?'Sharp!':age<=55?'Not bad, keep training!':'Your brain wants a workout!'}${fresh.length?' 🔓 Unlocked: '+fresh.map(k=>TESTS[k].name).join(', '):''}`;
+    mg=false;push()})}
+function boardTest(){if(!canAct())return;const keys=Object.keys(TESTS),k=keys[rnd(0,keys.length-1)];
+  playTests([k],([a])=>{const g=G(),p=g.turn,c=a<=30?8:a<=45?5:a<=60?3:1;g.coins[p]+=c;g.msg=`${g.names[p]} scored brain age ${a} on ${TESTS[k].name}: +${c} 🪙`;logIt(g.msg);mg=false;endTurn()})}
+function calendarHTML(names){const d=new Date();d.setDate(1);const y=d.getFullYear(),m=d.getMonth(),first=d.getDay(),days=new Date(y,m+1,0).getDate();
+  let h=`<div class="mut" style="margin:6px 0">${d.toLocaleString(undefined,{month:'long',year:'numeric'})}</div><div class="cal">${'SMTWTFS'.split('').map(x=>`<b>${x}</b>`).join('')}`;
+  for(let i=0;i<first;i++)h+='<span></span>';
+  for(let day=1;day<=days;day++){const key=`${y}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    h+=`<div>${day}<br>${names.map((n,j)=>{const e=state.profiles[n]?.daily[key];return e?`<span style="color:${PC[j%4]}">●${e.age}</span>`:''}).join(' ')}</div>`}
+  return h+'</div>'}
+function progressHTML(names){
+  return names.map((n,p)=>{const dates=Object.keys(prof(n).daily).sort().slice(-30);const col=PC[p%4];
+    if(!dates.length)return `<p><b>${esc(n)}</b>: <span class="mut">no check-ups yet. Your first one sets your starting brain age.</span></p>`;
+    const D=prof(n).daily,first=D[dates[0]].age,last=D[dates.at(-1)].age,nxt=UNLOCKS.find(([,d])=>d>dates.length+1);
+    const spark=vals=>{const pts=vals.map((v,i)=>v==null?null:[i,v]).filter(Boolean);if(pts.length<2)return '<span class="mut">2+ days needed</span>';
+      const W=140,H=36,x=i=>4+i*(W-8)/Math.max(1,vals.length-1),y=v=>4+(v-20)*(H-8)/60;
+      return `<svg width="${W}" height="${H}" style="background:#f6f3ec;border-radius:6px"><polyline fill="none" stroke="${col}" stroke-width="2" points="${pts.map(([i,v])=>x(i)+','+y(v)).join(' ')}"/></svg>`};
+    const rows=unlocked(n).map(k=>{const vals=dates.map(d=>D[d].tests?.[k]??null),got=vals.filter(v=>v!=null);
+      const shown=!got.length?'—':['memory','head'].includes(k)?Math.min(...got.slice(-3)):got.at(-1);
+      return `<tr><td>${TESTS[k].name}</td><td>${spark(vals)}</td><td>${shown}</td></tr>`}).join('');
+    return `<p><b style="color:${col}">${esc(n)}</b>: started at <b>${first}</b>, now <b>${last}</b>${last<first?` (▼${first-last})`:''} · day ${dates.length}/30${nxt?` · next unlock: ${TESTS[nxt[0]].name} on day ${nxt[1]}`:''}</p>
+    <table><tr><th>Test</th><th>Trend (lower is better)</th><th>Now</th></tr>${rows}</table>`}).join('')}
+
+function playTests(keys,done){const ages=[];let i=0;mg=true;
+  const next=()=>{if(i>=keys.length)return done(ages);const t=TESTS[keys[i]];
+    app().innerHTML=`<div class="card mg"><h2>${t.name}</h2><p class="mut">Test ${i+1} of ${keys.length}</p><button class="pri" id="go">Start</button></div>`;
+    $('#go').onclick=()=>t.run(age=>{ages.push(age);
+      app().innerHTML=`<div class="card mg"><h2>${t.name}</h2><div class="mut">Brain age</div><div class="big" style="font-size:4rem">${age}</div><button class="pri" id="nx">${i+1<keys.length?'Next test':'Done'}</button></div>`;
+      $('#nx').onclick=()=>{i++;next()}})};
+  next()}
+const toAge=(sec,best,worst)=>Math.round(20+60*Math.max(0,Math.min(1,(sec-best)/(worst-best))));
+function keypad(onKey){return{html:`<div class="pad">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✓'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`,
+  bind(){$('.pad').onclick=e=>{const k=e.target.dataset.k;if(k!=null)onKey(k)};
+    document.onkeydown=e=>{if(/^[0-9]$/.test(e.key))onKey(e.key);else if(e.key==='Backspace')onKey('⌫');else if(e.key==='Enter')onKey('✓')}}}}
+const unbind=()=>document.onkeydown=null;
+function flash(ok){const el=$('#box');if(!el)return;el.classList.remove('flash-ok','flash-bad');void el.offsetWidth;el.classList.add(ok?'flash-ok':'flash-bad')}
+
+function runCalc(done){const N=20,list=Array.from({length:N},()=>{const o=rnd(0,2);if(o===0){const a=rnd(2,30),b=rnd(2,30);return[`${a} + ${b}`,a+b]}if(o===1){const a=rnd(5,40),b=rnd(1,a);return[`${a} − ${b}`,a-b]}const a=rnd(2,9),b=rnd(2,9);return[`${a} × ${b}`,a*b]});
+  let i=0,buf='',wrong=0;const t0=performance.now();
+  const kp=keypad(k=>{if(k==='⌫')buf=buf.slice(0,-1);else if(k==='✓')check(true);else{buf+=k;check(false)}draw()});
+  app().innerHTML=`<div class="card mg" id="box"><div class="mut" id="pr"></div><div class="q" id="q"></div><div class="ans" id="a"></div>${kp.html}</div>`;kp.bind();
+  function check(force){const ans=list[i][1];if(!force&&buf.length<String(ans).length)return;const ok=+buf===ans;flash(ok);if(!ok)wrong++;buf='';i++;
+    if(i>=N){unbind();done(toAge((performance.now()-t0)/1000+wrong*3,22,75))}}
+  function draw(){if(i>=N)return;$('#pr').textContent=`${i+1} / ${N}`;$('#q').textContent=list[i][0];$('#a').textContent=buf}draw()}
+const COLS=[['RED','#d93838'],['BLUE','#2f6fd6'],['GREEN','#2e9e4f'],['YELLOW','#d9a400']];
+function runColor(done){const N=16,list=Array.from({length:N},()=>({w:rnd(0,3),c:rnd(0,3)}));let i=0,wrong=0;const t0=performance.now();
+  app().innerHTML=`<div class="card mg" id="box"><p class="mut">Tap the color of the INK, not the word (keys 1–4 work too)</p><div class="mut" id="pr"></div><div class="q" id="q"></div><div class="colors">${COLS.map((c,j)=>`<button data-i="${j}" style="background:${c[1]}">${j+1} ${c[0]}</button>`).join('')}</div></div>`;
+  const pick=j=>{const ok=j===list[i].c;flash(ok);if(!ok)wrong++;i++;if(i>=N){unbind();done(toAge((performance.now()-t0)/1000+wrong*2,12,40))}else draw()};
+  $('.colors').onclick=e=>{const j=e.target.dataset.i;if(j!=null)pick(+j)};document.onkeydown=e=>{if(/^[1-4]$/.test(e.key))pick(+e.key-1)};
+  function draw(){$('#pr').textContent=`${i+1} / ${N}`;$('#q').innerHTML=`<span style="color:${COLS[list[i].c][1]}">${COLS[list[i].w][0]}</span>`}draw()}
+function runCount(done){const R=5;let r=0,buf='',wrong=0,n=0;const t0=performance.now();
+  const kp=keypad(k=>{if(k==='⌫')buf=buf.slice(0,-1);else if(k==='✓'){const ok=+buf===n;flash(ok);if(!ok)wrong++;buf='';r++;if(r>=R){unbind();return done(toAge((performance.now()-t0)/1000+wrong*4,10,40))}round()}else buf+=k;$('#a').textContent=buf});
+  app().innerHTML=`<div class="card mg" id="box"><p class="mut">How many dots? Type it and press ✓</p><div class="dots" id="dots"></div><div class="ans" id="a"></div>${kp.html}</div>`;kp.bind();
+  function round(){n=rnd(5,14);const el=$('#dots');el.innerHTML='';const pts=[];
+    while(pts.length<n){const x=rnd(5,235),y=rnd(5,175);if(pts.every(([a,b])=>Math.hypot(a-x,b-y)>24)){pts.push([x,y]);el.insertAdjacentHTML('beforeend',`<i style="left:${x}px;top:${y}px"></i>`)}}$('#a').textContent=''}
+  round()}
+function runMemory(done){let len=4,lives=2,best=3;
+  const round=()=>{const seq=Array.from({length:len},()=>rnd(0,9)).join('');
+    app().innerHTML=`<div class="card mg"><p class="mut">Memorize! (${len} digits)</p><div class="q" style="letter-spacing:.25em">${seq}</div></div>`;
+    setTimeout(()=>{let buf='';const kp=keypad(k=>{if(k==='⌫')buf=buf.slice(0,-1);else if(k!=='✓')buf+=k;$('#a').textContent=buf;
+      if(buf.length>=len||k==='✓'){unbind();const ok=buf===seq;flash(ok);if(ok){best=len;len++}else lives--;
+        setTimeout(()=>(lives>0&&len<=12)?round():done(Math.round(20+60*Math.max(0,Math.min(1,(9-best)/6)))),500)}});
+      app().innerHTML=`<div class="card mg" id="box"><p class="mut">Type the digits · lives ${'❤'.repeat(lives)}</p><div class="ans" id="a" style="width:10ch"></div>${kp.html}</div>`;kp.bind()},900+len*500)};
+  round()}
+function runHead(done){const R=3;let r=0,score=0;
+  const round=()=>{let inside=rnd(1,4);const steps=4+r*2,speed=Math.max(450,900-r*180);let s=0;
+    app().innerHTML=`<div class="card mg" id="box"><p class="mut">Round ${r+1}/${R} · count the people inside the house</p><div class="q" style="font-size:4rem">🏠</div><div class="q" id="ev">${'🧍'.repeat(inside)} go in</div></div>`;
+    const tick=()=>{if(s>=steps)return ask();s++;const inn=Math.random()<.5||inside===0,n=inn?rnd(1,3):rnd(1,Math.min(3,inside));inside+=inn?n:-n;
+      $('#ev').textContent=`${'🧍'.repeat(n)} ${inn?'walk IN ➡':'⬅ walk OUT'}`;setTimeout(tick,speed)};setTimeout(tick,1400);
+    const ask=()=>{let buf='';const kp=keypad(k=>{if(k==='⌫')buf=buf.slice(0,-1);else if(k==='✓'){unbind();const ok=+buf===inside;flash(ok);if(ok)score++;
+        $('#ev2').textContent=`There were ${inside} inside.`;r++;setTimeout(()=>r<R?round():done(Math.round(80-score*20)),900)}else buf+=k;$('#a').textContent=buf});
+      app().innerHTML=`<div class="card mg" id="box"><p>How many are inside?</p><div class="ans" id="a"></div><div class="mut" id="ev2"></div>${kp.html}</div>`;kp.bind()}};
+  round()}
+function clockSVG(h,m){const a=m/60*360,b=((h%12)+m/60)/12*360,hand=(d,l,w)=>`<line x1="50" y1="50" x2="${50+l*Math.sin(d*Math.PI/180)}" y2="${50-l*Math.cos(d*Math.PI/180)}" stroke="#262626" stroke-width="${w}" stroke-linecap="round"/>`;
+  return `<svg width="120" height="120" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#262626" stroke-width="3"/>${Array.from({length:12},(_,i)=>`<line x1="50" y1="8" x2="50" y2="${i%3?13:16}" stroke="#262626" stroke-width="2" transform="rotate(${i*30} 50 50)"/>`).join('')}${hand(b,26,4)}${hand(a,38,2.5)}<circle cx="50" cy="50" r="3"/></svg>`}
+function runClock(done){const N=5;let i=0,buf='',wrong=0,ans=0;const t0=performance.now();
+  const kp=keypad(k=>{if(k==='⌫')buf=buf.slice(0,-1);else if(k==='✓'){const ok=+buf===ans;flash(ok);if(!ok)wrong++;buf='';i++;if(i>=N){unbind();return done(toAge((performance.now()-t0)/1000+wrong*8,25,90))}q()}else buf+=k;$('#a').textContent=buf});
+  app().innerHTML=`<div class="card mg" id="box"><p class="mut">Minutes from the LEFT clock to the RIGHT clock?</p><div class="row" style="justify-content:center" id="cl"></div><div class="ans" id="a"></div>${kp.html}</div>`;kp.bind();
+  function q(){const h=rnd(1,11),m=rnd(0,11)*5;ans=rnd(1,i<2?6:18)*5;const t=h*60+m+ans;$('#cl').innerHTML=clockSVG(h,m)+'<span class="big">→</span>'+clockSVG(Math.floor(t/60),t%60);$('#a').textContent=''}q()}
+
+initSync();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
