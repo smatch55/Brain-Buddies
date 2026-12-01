@@ -140,52 +140,63 @@ function renderGame(){const g=G();
   app().innerHTML=`${toast?`<div class="card" style="background:#fff7d6">${esc(toast)}</div>`:''}
   <div class="players">${g.names.map((n,i)=>`<div class="card pl" style="border-color:${PC[i]}"><b>${esc(n)}</b>${g.turn===i&&!g.over?' 🎲':''}<div class="row"><span class="big">⭐${g.stars[i]}</span><span>🪙 ${g.coins[i]}</span></div><div class="mut">Brain age today: ${ageToday(n)??g.ages?.[i]??'—'}</div></div>`).join('')}</div>
   <div class="card"><div class="board">${cells.join('')}</div>
-  <div class="legend" style="text-align:center;margin-top:8px"><span style="background:var(--blue)">+3 coins</span><span style="background:var(--red)">−3 coins</span><span style="background:var(--brain)">🧠 brain test</span><span style="background:var(--evt)">? event</span><span style="background:var(--star)">⭐ buy for ${STAR_COST}</span><span style="background:#555">pass GO +5</span></div></div>
+  <div class="legend" style="text-align:center;margin-top:8px"><span style="background:var(--blue)">+3 coins</span><span style="background:var(--red)">−3 coins</span><span style="background:var(--brain)">🧠 test · do well = roll again</span><span style="background:#333">🎲 6 = roll again</span><span style="background:var(--evt)">? event</span><span style="background:var(--star)">⭐ buy for ${STAR_COST}</span><span style="background:#555">pass GO +5</span></div></div>
   ${trainingCard(g.names)}${iqCardHTML()}
   <div class="card"><b>Log</b><div class="mut">${g.log.slice(0,8).map(esc).join('<br>')}</div></div>
   <div class="card row">${mode==='guest'?'<button onclick="leaveOnline()">🚪 Leave game</button>':'<button onclick="quitGame()">🏠 End game & back to lobby</button>'}</div>`}
 function centerHTML(){const g=G(),p=g.turn,n=esc(g.names[p]);
-  const dice=`<div class="dice">${g.last?'⚀⚁⚂⚃⚄⚅'[g.last-1]:'🎲'}</div>`,msg=`<div class="bubble">${esc(g.msg)}</div>`,info=`<div class="mut">Round ${Math.min(g.round,g.maxRounds)} / ${g.maxRounds}</div>`;
+  const dice=`<div class="dice">${g.last?'⚀⚁⚂⚃⚄⚅'[g.last-1]:'🎲'}</div>`,msg=`<div class="bubble">${esc(g.msg)}</div>`,info=`<div class="mut">Round ${Math.min(g.round,g.maxRounds)} / ${g.maxRounds}</div>${frenzy()?'<div style="color:var(--red);font-weight:800">🔥 FINAL FRENZY: spaces pay double!</div>':''}`;
   if(g.over){const w=winner();const solo=g.names.length===1;const best=state.wins['solo:'+g.names[0]]||0;
-    return `<div class="big">🏁</div><b>${solo?`You got ${g.stars[0]} ⭐ (best: ${best})`:w<0?'Tie game!':esc(g.names[w])+' wins!'}</b>${mode==='guest'?'<span class="mut">Waiting for the host…</span>':'<button class="pri" onclick="rematch()">Rematch</button><button onclick="quitGame()">Lobby</button>'}`}
+    const bonus=(g.bonus||[]).map(b=>`<div class="mut">${b.icon} ${esc(b.label)}: <b>${esc(g.names[b.p])}</b> +1 ⭐</div>`).join('');
+    if(!solo&&w>=0&&!g.party){g.party=1;setTimeout(confetti,50)}
+    return `<div class="big">🏆</div>${bonus}<b style="font-size:1.3rem">${solo?`You got ${g.stars[0]} ⭐ (best: ${best})`:w<0?'Tie game!':esc(g.names[w])+' wins!'}</b>${mode==='guest'?'<span class="mut">Waiting for the host…</span>':'<button class="pri" onclick="rematch()">Rematch</button><button onclick="quitGame()">Lobby</button>'}`}
   if(!canAct())return `${dice}${msg}${info}<div class="mut">Waiting for ${n}…</div>${mode==='host'&&!isOn(g.names[p])?'<button onclick="skipTurn()">Skip turn (player offline)</button>':''}`;
   if(g.phase==='roll')return `${dice}${msg}${info}<button class="pri" onclick="act('roll')">${n}: Roll 🎲</button>`;
-  if(g.phase==='brain')return `${dice}${msg}<button class="pri" onclick="boardTest()">Start brain test</button>`;
-  if(g.phase==='star')return `${dice}${msg}<div class="row" style="justify-content:center"><button class="pri" onclick="act('buy',true)">Buy ⭐ (${STAR_COST})</button><button onclick="act('buy',false)">Skip</button></div>`;
+  if(g.phase==='brain')return `${dice}${msg}${info}<button class="pri" onclick="boardTest()">Start brain test</button>`;
+  if(g.phase==='star')return `${dice}${msg}${info}<div class="row" style="justify-content:center"><button class="pri" onclick="act('buy',true)">Buy ⭐ (${STAR_COST})</button><button onclick="act('buy',false)">Skip</button></div>`;
   return dice+msg}
 
-function doRoll(){const g=G(),p=g.turn;
-  const d=rnd(1,6);g.last=d;let pos=g.pos[p];
-  for(let i=0;i<d;i++){pos=(pos+1)%24;if(pos===0){g.coins[p]+=5;logIt(`${g.names[p]} passed GO: +5 🪙`)}}
+const frenzy=()=>{const g=G();return g&&g.maxRounds>=5&&g.round>g.maxRounds-3&&!g.over};
+function doRoll(){const g=G(),p=g.turn,x=frenzy()?2:1;
+  const d=rnd(1,6);g.last=d;g.six=d===6;g.luck=false;let pos=g.pos[p];
+  for(let i=0;i<d;i++){pos=(pos+1)%24;if(pos===0){g.coins[p]+=5*x;logIt(`${g.names[p]} passed GO: +${5*x} 🪙`)}}
   g.pos[p]=pos;const n=g.names[p],k=SPACES[pos];
   if(pos===g.star){g.phase='star';g.msg=`${n} rolled ${d} and reached the star! Buy it for ${STAR_COST} 🪙?`;return push()}
-  if(k==='B'){g.phase='brain';g.msg=`${n} rolled ${d}: brain space! Do well on a quick test for coins.`;return push()}
-  if(k==='b'){g.coins[p]+=3;g.msg=`${n} rolled ${d}: +3 🪙`}
-  else if(k==='r'){g.coins[p]=Math.max(0,g.coins[p]-3);g.msg=`${n} rolled ${d}: −3 🪙`}
+  if(k==='B'){g.phase='brain';g.msg=`${n} rolled ${d}: brain space! Score brain age 45 or better to roll again.`;return push()}
+  if(k==='b'){g.coins[p]+=3*x;g.msg=`${n} rolled ${d}: +${3*x} 🪙`}
+  else if(k==='r'){g.coins[p]=Math.max(0,g.coins[p]-3*x);g.msg=`${n} rolled ${d}: −${3*x} 🪙`}
   else if(k==='E')g.msg=`${n} rolled ${d}: `+event(p);
   else g.msg=`${n} rolled ${d}.`;
-  logIt(g.msg);endTurn()}
+  logIt(g.msg);nextOrAgain()}
+function nextOrAgain(bonus){const g=G(),why=bonus||(g.luck?'Lucky dice':g.six?'Rolled a 6':'');g.six=g.luck=false;
+  if(why&&(g.chain||0)<2){g.chain=(g.chain||0)+1;g.rolls=g.rolls||g.names.map(()=>0);g.rolls[g.turn]++;g.phase='roll';g.msg+=` 🎲 ${why}: ${g.names[g.turn]} rolls again!`;logIt(`${g.names[g.turn]} gets another roll (${why}).`);return push()}
+  endTurn()}
 function event(p){const g=G(),n=g.names[p],others=g.names.map((_,i)=>i).filter(i=>i!==p),o=others[rnd(0,others.length-1)],on=g.names[o];
   const solo=[()=>{g.coins[p]+=6;return 'Found a wallet: +6 🪙.'},()=>{g.star=pickStar(g.star);return 'The star flew to a new space!'},
-    ()=>{const m=rnd(1,4);g.pos[p]=(g.pos[p]+m)%24;return `Tailwind! Moved ${m} more spaces.`},()=>{g.coins[p]=Math.max(0,g.coins[p]-4);return 'Pothole! Lost 4 🪙.'}];
+    ()=>{const m=rnd(1,4);g.pos[p]=(g.pos[p]+m)%24;return `Tailwind! Moved ${m} more spaces.`},()=>{g.coins[p]=Math.max(0,g.coins[p]-4);return 'Pothole! Lost 4 🪙.'},()=>{g.luck=true;return 'Lucky dice! 🍀'}];
   const multi=[()=>{const t=Math.min(4,g.coins[o]);g.coins[o]-=t;g.coins[p]+=t;return `${n} swiped ${t} 🪙 from ${on}!`},
     ()=>{[g.pos[p],g.pos[o]]=[g.pos[o],g.pos[p]];return `Swap! ${n} and ${on} trade places.`},
     ()=>{g.coins=g.coins.map(c=>c+3);return 'Party bonus: everyone gets +3 🪙.'},
+    ()=>{const L=g.stars.indexOf(Math.max(...g.stars));if(L===p||g.stars[L]===0||g.coins[p]<15){g.coins[p]+=5;return 'Star heist failed (need 15 🪙 and a star to steal). +5 🪙 for trying.'}g.coins[p]-=15;g.stars[L]--;g.stars[p]++;return `⭐ STAR HEIST! ${n} paid 15 🪙 and stole a star from ${g.names[L]}!`},
     ()=>{const s=Math.floor(g.coins.reduce((a,b)=>a+b)/g.coins.length);g.coins=g.coins.map(()=>s);return `Coin split: everyone now has ${s} 🪙.`}];
   const pool=others.length?solo.concat(multi):solo;return pool[rnd(0,pool.length-1)]()}
 function doBuy(yes){const g=G(),p=g.turn,n=g.names[p];
   if(yes&&g.coins[p]>=STAR_COST){g.coins[p]-=STAR_COST;g.stars[p]++;g.star=pickStar(g.star);g.msg=`${n} bought a ⭐! It moves somewhere new.`}
   else g.msg=yes?`${n} needs ${STAR_COST} 🪙 for the star.`:`${n} passed on the star.`;
-  logIt(g.msg);endTurn()}
-function endTurn(){const g=G();g.phase='roll';
+  logIt(g.msg);nextOrAgain()}
+function endTurn(){const g=G();g.phase='roll';g.chain=0;
   if(g.turn===g.names.length-1){g.round++;if(g.round>g.maxRounds){g.over=true;return finish()}}
   g.turn=(g.turn+1)%g.names.length;g.msg=(g.msg?g.msg+' ':'')+`Next: ${g.names[g.turn]}.`;
   if(me!=='all'&&me!=null&&g.names.length>1&&me===g.turn)toast='Your turn!';push()}
 function winner(){const g=G(),sc=g.names.map((_,i)=>g.stars[i]*1000+g.coins[i]),m=Math.max(...sc);return sc.filter(x=>x===m).length>1?-1:sc.indexOf(m)}
 function finish(){const g=G();
   if(g.names.length===1){const k='solo:'+g.names[0];state.wins[k]=Math.max(state.wins[k]||0,g.stars[0]);if(myG()?.n===g.names[0])glStars(g.stars[0]);logIt(`Finished with ${g.stars[0]} ⭐.`)}
-  else{const w=winner();if(w>=0){state.wins[g.names[w]]=(state.wins[g.names[w]]||0)+1;logIt(`${g.names[w]} wins!`)}else logIt('Tie game!')}
+  else{bonusStars();const w=winner();if(w>=0){state.wins[g.names[w]]=(state.wins[g.names[w]]||0)+1;logIt(`${g.names[w]} wins!`);if(myG()?.n===g.names[w]&&mode!=='guest')glWin()}else logIt('Tie game!')}
   push()}
+function bonusStars(){const g=G();g.bonus=[];const uniq=(vals,better)=>{const ok=vals.map((v,i)=>[v,i]).filter(([v])=>v!=null);if(!ok.length)return -1;const b=ok.reduce((a,c)=>better(c[0],a[0])?c:a)[0];const w=ok.filter(([v])=>v===b);return w.length===1?w[0][1]:-1};
+  const add=(p,icon,label)=>{if(p<0)return;g.stars[p]++;g.bonus.push({p,icon,label});logIt(`${icon} ${label}: ${g.names[p]} +1 ⭐`)};
+  add(uniq(g.bb||[],(a,b)=>a<b),'🧠','Brainiac (best board brain test)');add(uniq(g.coins,(a,b)=>a>b),'🪙','Coin King (most coins)');add(uniq(g.rolls||[],(a,b)=>a>b),'🎲','Lucky Roller (most extra rolls)')}
+function confetti(){const e=['🎉','⭐','🧠','🎊','🏆'];for(let i=0;i<40;i++){const d=document.createElement('div');d.textContent=e[i%5];d.style.cssText=`position:fixed;top:-30px;left:${Math.random()*100}vw;font-size:${18+Math.random()*18}px;z-index:50;pointer-events:none;transition:transform ${1.5+Math.random()*1.5}s ease-in,opacity 3s`;document.body.appendChild(d);requestAnimationFrame(()=>{d.style.transform=`translateY(110vh) rotate(${Math.random()*720}deg)`;d.style.opacity='0.2'});setTimeout(()=>d.remove(),3200)}}
 function rematch(){state.lobby={names:[...G().names],rounds:G().maxRounds};startGame()}
 function quitGame(){if(G()){state.lobby={names:[...G().names],rounds:G().maxRounds}}state.game=null;push()}
 function recordsHTML(){const e=Object.entries(state.wins);if(!e.length)return '';
@@ -213,7 +224,7 @@ function startDaily(n){if(!mayTrain(n)||ageToday(n))return;
     mg=false;push()})}
 function boardTest(){if(!canAct())return;const keys=Object.keys(TESTS),k=keys[rnd(0,keys.length-1)];
   playTests([k],([a])=>{mg=false;act('brain',{age:a,k});render()})}
-function doBrain({age:a,k}){const g=G(),p=g.turn,c=a<=30?8:a<=45?5:a<=60?3:1;g.coins[p]+=c;g.msg=`${g.names[p]} scored brain age ${a} on ${TESTS[k]?.name||'a test'}: +${c} 🪙`;logIt(g.msg);endTurn()}
+function doBrain({age:a,k}){const g=G(),p=g.turn,x=frenzy()?2:1,c=(a<=30?8:a<=45?5:a<=60?3:1)*x;g.coins[p]+=c;g.bb=g.bb||g.names.map(()=>null);g.bb[p]=g.bb[p]==null?a:Math.min(g.bb[p],a);g.msg=`${g.names[p]} scored brain age ${a} on ${TESTS[k]?.name||'a test'}: +${c} 🪙`;logIt(g.msg);nextOrAgain(a<=45?'Big brain':'')}
 function calendarHTML(names){const d=new Date();d.setDate(1);const y=d.getFullYear(),m=d.getMonth(),first=d.getDay(),days=new Date(y,m+1,0).getDate();
   let h=`<div class="mut" style="margin:6px 0">${d.toLocaleString(undefined,{month:'long',year:'numeric'})}</div><div class="cal">${'SMTWTFS'.split('').map(x=>`<b>${x}</b>`).join('')}`;
   for(let i=0;i<first;i++)h+='<span></span>';
@@ -358,7 +369,7 @@ async function joinGame(){const n=myName();if(!n)return;const code=($('#code')?.
     c.on('open',()=>{net.status='';c.send({t:'hello',name:n});render()});
     c.on('data',d=>{if(!d||net.peer!==p)return;if(d.t==='err')return leaveOnline(d.msg);
       if(d.t==='state'){const was=state.game?state.game.turn:-1;state.game=d.game;net.lobby=d.lobby;net.chat=Array.isArray(d.chat)?d.chat:[];net.iq=Array.isArray(d.iq)?d.iq:[];me=d.seat>=0?d.seat:null;
-        if(d.game&&!d.game.over&&me!=null&&d.game.turn===me&&was!==me)toast='Your turn!';render()}});
+        if(d.game&&!d.game.over&&me!=null&&d.game.turn===me&&was!==me)toast='Your turn!';if(d.game?.over&&!net.wonPosted&&me!=null){net.wonPosted=1;const w=winner();if(w===me&&myG()?.n===d.game.names[me])glWin()}if(d.game&&!d.game.over)net.wonPosted=0;render()}});
     c.on('close',()=>{if(net.peer===p)leaveOnline('Lost connection to the host.')})});
   p.on('error',e=>{if(net.peer===p)leaveOnline(e.type==='peer-unavailable'?`No room found with code ${code}. Check the code with the host.`:'Connection problem ('+(e.type||'unknown')+').')})}
 function leaveOnline(msg='You left the room.'){if(mode!=='host'&&mode!=='guest')return;
@@ -518,28 +529,30 @@ async function claimName(){const el=$('#gName'),n=(el?el.value:'').trim().slice(
     ls.set('bb_gname',{k,n});ls.set('bb_name',n);gl.msg='';gl.at=0;toast=`You're ${n} on the global boards! 🌍`;render();glSync()}
   catch(e){gl.msg='Could not reach the leaderboard. Check your internet.';render()}}
 function changeName(){if(!confirm('Pick a different name? Your scores stay under the old name.'))return;ls.set('bb_gname',null);render()}
-async function glSubmit(path,entry,isBetter){const g=myG();if(!g)return;
+async function glSubmit(path,entry,isBetter,inc){const g=myG();if(!g)return;
   try{const cur=await fbGet(path+'/'+g.k);if(cur&&!isBetter(entry,cur))return;
-    await fbPut(path+'/'+g.k,{...entry,n:g.n,t:Date.now()});gl.at=0}catch(e){}}
+    if(inc)entry={v:(cur?.v||0)+1,t:{'.sv':'timestamp'}};
+    await fbPut(path+'/'+g.k,{t:Date.now(),...entry,n:g.n});gl.at=0}catch(e){}}
 const glIQ=(c,s,daily)=>{const e={c,s:Math.round(s)},b=(x,y)=>x.c>y.c||(x.c===y.c&&x.s<y.s);
   if(daily)glSubmit('iqd/'+today(),e,b).then(()=>glSubmit('iqa',e,b)).then(glRefreshIfShown);else glSubmit('iqa',e,b).then(glRefreshIfShown)};
 const glAge=a=>glSubmit('age/'+today(),{a:Math.round(a)},(x,y)=>x.a<y.a).then(glRefreshIfShown);
+const glWin=()=>glSubmit('wins',{v:0},()=>true,true).then(glRefreshIfShown);
 const glStars=v=>glSubmit('stars',{v},(x,y)=>x.v>y.v).then(glRefreshIfShown);
 function glSync(){// push this device's existing bests for the claimed name
   const g=myG();if(!g)return;const d=state.profiles[g.n]?.daily?.[today()];if(d)glAge(d.age);
   const s=state.wins['solo:'+g.n];if(s)glStars(s);
   const iq=(state.iq?.boards['daily:'+today()]||[]).find(e=>e.player===g.n);if(iq)glIQ(iq.correct,iq.seconds,true)}
 async function glLoad(force){if(gl.busy||(!force&&Date.now()-gl.at<30000&&gl.data))return;gl.busy=true;
-  try{const [iqd,iqa,age,stars]=await Promise.all([fbGet('iqd/'+today()),fbGet('iqa'),fbGet('age/'+today()),fbGet('stars')]);
-    gl.data={iqd,iqa,age,stars};gl.at=Date.now();gl.err=''}catch(e){gl.err='Leaderboards are offline right now.'}
+  try{const [iqd,iqa,age,stars,wins]=await Promise.all([fbGet('iqd/'+today()),fbGet('iqa'),fbGet('age/'+today()),fbGet('stars'),fbGet('wins')]);
+    gl.data={iqd,iqa,age,stars,wins};gl.at=Date.now();gl.err=''}catch(e){gl.err='Leaderboards are offline right now.'}
   gl.busy=false;if($('#glCard'))render()}
 function glRefreshIfShown(){if($('#glCard'))glLoad(true)}
-const GTABS={iqd:'🧩 Daily IQ',iqa:'🧩 IQ all-time',age:'🧠 Brain age today',stars:'⭐ Solo stars'};
+const GTABS={wins:'🏆 Board wins',iqd:'🧩 Daily IQ',iqa:'🧩 IQ all-time',age:'🧠 Brain age today',stars:'⭐ Solo stars'};
 function glRows(){const d=gl.data?.[gl.tab];if(!d)return [];const r=Object.entries(d).map(([k,v])=>({k,...v}));
-  if(gl.tab==='iqd'||gl.tab==='iqa')r.sort((a,b)=>b.c-a.c||a.s-b.s);else if(gl.tab==='age')r.sort((a,b)=>a.a-b.a);else r.sort((a,b)=>b.v-a.v);return r}
+  if(gl.tab==='iqd'||gl.tab==='iqa')r.sort((a,b)=>b.c-a.c||a.s-b.s);else if(gl.tab==='age')r.sort((a,b)=>a.a-b.a);else r.sort((a,b)=>b.v-a.v||a.t-b.t);return r}
 const fmtS=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 function glCardHTML(){const g=myG();if(!gl.busy&&Date.now()-gl.at>30000)setTimeout(()=>glLoad(),0);
-  const rows=glRows(),mine=g&&rows.findIndex(r=>r.k===g.k),val=r=>gl.tab==='age'?`brain age ${r.a}`:gl.tab==='stars'?`${r.v} ⭐`:`${r.c}/10 (${Math.round(r.c*4)}/40) · ${fmtS(r.s)}`;
+  const rows=glRows(),mine=g&&rows.findIndex(r=>r.k===g.k),val=r=>gl.tab==='age'?`brain age ${r.a}`:gl.tab==='stars'?`${r.v} ⭐`:gl.tab==='wins'?`${r.v} win${r.v===1?'':'s'}`:`${r.c}/10 (${Math.round(r.c*4)}/40) · ${fmtS(r.s)}`;
   const top=rows.slice(0,10).map((r,i)=>`<tr style="${g&&r.k===g.k?'background:#fff7d6;font-weight:700':''}"><td>${i+1}</td><td>${esc(r.n)}</td><td>${val(r)}</td></tr>`).join('');
   return `<div class="card" id="glCard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🌍 Global leaderboards</h2><button style="padding:6px 10px" onclick="glLoad(true)">↻</button></div>
   ${g?`<p>You're <b>${esc(g.n)}</b> <span class="mut">· your scores post automatically</span> <button style="padding:4px 10px" onclick="changeName()">change</button></p>`
